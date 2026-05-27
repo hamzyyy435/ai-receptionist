@@ -1,0 +1,73 @@
+{
+  "name": "AI Receptionist — check_availability",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "check_availability",
+        "responseMode": "lastNode",
+        "options": {}
+      },
+      "id": "webhook-in",
+      "name": "Webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [240, 320],
+      "webhookId": "check_availability"
+    },
+    {
+      "parameters": {
+        "functionCode": "// Normalize incoming date / time hints.\nconst body = $json.body || $json;\nconst dateStr = body.date || '';\nconst pref   = body.time_preference || 'any';\nconst type   = body.service_type || 'general';\n\n// Naive date parse: ISO or 'YYYY-MM-DD' or natural-language pass-through to caller's tz.\nlet target = new Date(dateStr);\nif (isNaN(target.getTime())) {\n  // If natural language, default to tomorrow — replace with chrono-node in production.\n  target = new Date(Date.now() + 24 * 3600 * 1000);\n}\nconst y = target.toISOString().slice(0,10);\n\nlet startHour = 9, endHour = 18;\nif (pref === 'morning')   { startHour = 9;  endHour = 12; }\nif (pref === 'afternoon') { startHour = 12; endHour = 16; }\nif (pref === 'evening')   { startHour = 16; endHour = 18; }\nreturn [{ json: { date: y, startHour, endHour, service_type: type, caller_phone: body.caller_phone } }];"
+      },
+      "id": "normalize",
+      "name": "Normalize",
+      "type": "n8n-nodes-base.function",
+      "typeVersion": 1,
+      "position": [460, 320]
+    },
+    {
+      "parameters": {
+        "calendar": "={{$env.GOOGLE_CALENDAR_ID}}",
+        "options": {
+          "timeMin": "={{$json.date}}T{{$json.startHour}}:00:00",
+          "timeMax": "={{$json.date}}T{{$json.endHour}}:00:00",
+          "singleEvents": true
+        },
+        "operation": "getAll"
+      },
+      "id": "gcal",
+      "name": "Google Calendar",
+      "type": "n8n-nodes-base.googleCalendar",
+      "typeVersion": 1,
+      "position": [680, 320],
+      "credentials": {
+        "googleCalendarOAuth2Api": {
+          "id": "REPLACE_ME",
+          "name": "Google Calendar account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "functionCode": "// Compute open 30-minute slots between startHour..endHour, excluding booked events.\nconst events = $items('Google Calendar').map(i => i.json);\nconst norm   = $items('Normalize')[0].json;\nconst date = norm.date, sh = norm.startHour, eh = norm.endHour;\n\nconst busy = events.map(e => ({\n  s: new Date(e.start && (e.start.dateTime || e.start.date)),\n  e: new Date(e.end   && (e.end.dateTime   || e.end.date)),\n})).filter(b => !isNaN(b.s.getTime()));\n\nconst slots = [];\nfor (let h = sh; h < eh; h++) {\n  for (const m of [0, 30]) {\n    const slotStart = new Date(`${date}T${String(h).padStart(2,'0')}:${String(m).padStart(2,'0')}:00`);\n    const slotEnd   = new Date(slotStart.getTime() + 30 * 60000);\n    const overlaps  = busy.some(b => slotStart < b.e && slotEnd > b.s);\n    if (!overlaps) {\n      slots.push(slotStart.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' }));\n    }\n    if (slots.length >= 5) break;\n  }\n  if (slots.length >= 5) break;\n}\n\nif (slots.length === 0) {\n  // Suggest next 3 weekdays\n  const next = [];\n  let d = new Date(date);\n  while (next.length < 3) {\n    d = new Date(d.getTime() + 86400000);\n    if (d.getDay() !== 0) next.push(d.toISOString().slice(0,10));\n  }\n  return [{ json: { slots: [], next_available_dates: next } }];\n}\nreturn [{ json: { slots, next_available_date: date } }];"
+      },
+      "id": "compute-slots",
+      "name": "Compute Slots",
+      "type": "n8n-nodes-base.function",
+      "typeVersion": 1,
+      "position": [900, 320]
+    }
+  ],
+  "connections": {
+    "Webhook":          { "main": [[{ "node": "Normalize", "type": "main", "index": 0 }]] },
+    "Normalize":        { "main": [[{ "node": "Google Calendar", "type": "main", "index": 0 }]] },
+    "Google Calendar":  { "main": [[{ "node": "Compute Slots", "type": "main", "index": 0 }]] }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "saveExecutionProgress": false,
+    "saveDataSuccessExecution": "none",
+    "saveDataErrorExecution": "all"
+  },
+  "tags": ["ai-receptionist"]
+}

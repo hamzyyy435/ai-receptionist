@@ -1,0 +1,39 @@
+[project]
+name = "ai-receptionist"
+version = "0.1.0"
+description = "Production-grade multilingual AI voice receptionist on LiveKit"
+requires-python = ">=3.11"
+
+[tool.ruff]
+line-length = 100
+target-version = "py311"
+extend-exclude = ["n8n", ".venv", "build", "dist"]
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP", "ASYNC", "SIM", "RUF"]
+ignore = [
+    "E501",    # long lines (handled by formatter where possible)
+    "B008",    # function call in default arg (FastAPI / typer style)
+    "SIM117",  # combined with-statements (not always clearer)
+    "ASYNC109",# explicit timeout params on async fns are fine when the underlying
+               # transport (httpx) takes the value rather than asyncio.timeout()
+    "RUF001",  # ambiguous unicode in source — legitimate in Urdu / Arabic strings
+    "RUF002",  # ambiguous unicode in docstrings — same reason
+    "RUF003",  # ambiguous unicode in comments — same reason
+]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/*" = ["B017", "ASYNC230"]
+
+[tool.pytest.ini_options]
+asyncio_mode = "auto"
+testpaths = ["tests"]
+addopts = "-ra --strict-markers"
+
+[tool.mypy]
+python_version = "3.11"
+strict = false
+warn_unused_ignores = true
+warn_redundant_casts = true
+ignore_missing_imports = true
+exclude = ["n8n/", "build/", "dist/"]
