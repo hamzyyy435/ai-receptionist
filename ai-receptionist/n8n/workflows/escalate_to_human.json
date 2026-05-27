@@ -1,0 +1,75 @@
+{
+  "name": "AI Receptionist — escalate_to_human",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "escalate_to_human",
+        "responseMode": "lastNode",
+        "options": {}
+      },
+      "id": "webhook-in",
+      "name": "Webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [240, 320],
+      "webhookId": "escalate_to_human"
+    },
+    {
+      "parameters": {
+        "functionCode": "const b = $json.body || $json;\nconst text = `:rotating_light: *Transfer incoming*\\n*Phone:* ${b.caller_phone || 'unknown'}\\n*Reason:* ${b.reason || 'unspecified'}\\n*Language:* ${b.language || 'en'}\\n*Summary so far:*\\n${b.call_summary_so_far || '(no summary)'}\\n_<@here>_`;\nreturn [{ json: { ...b, slack_text: text } }];"
+      },
+      "id": "format",
+      "name": "Format Alert",
+      "type": "n8n-nodes-base.function",
+      "typeVersion": 1,
+      "position": [460, 320]
+    },
+    {
+      "parameters": {
+        "channel": "incoming-transfers",
+        "text": "={{$json.slack_text}}",
+        "otherOptions": { "link_names": true }
+      },
+      "id": "slack",
+      "name": "Slack",
+      "type": "n8n-nodes-base.slack",
+      "typeVersion": 2,
+      "position": [680, 240],
+      "credentials": { "slackApi": { "id": "REPLACE_ME", "name": "Slack bot" } }
+    },
+    {
+      "parameters": {
+        "operation": "send",
+        "from": "={{$env.TWILIO_FROM_NUMBER}}",
+        "to": "={{$env.ONCALL_OPERATOR_PHONE}}",
+        "message": "Incoming transfer from {{$json.caller_phone}}. Reason: {{$json.reason}}.",
+        "options": {}
+      },
+      "id": "twilio",
+      "name": "Twilio — notify operator",
+      "type": "n8n-nodes-base.twilio",
+      "typeVersion": 1,
+      "position": [680, 400],
+      "credentials": { "twilioApi": { "id": "REPLACE_ME", "name": "Twilio account" } }
+    },
+    {
+      "parameters": {
+        "functionCode": "return [{ json: { operator_notified: true, estimated_wait: '2 minutes' } }];"
+      },
+      "id": "respond",
+      "name": "Respond",
+      "type": "n8n-nodes-base.function",
+      "typeVersion": 1,
+      "position": [900, 320]
+    }
+  ],
+  "connections": {
+    "Webhook":      { "main": [[{ "node": "Format Alert", "type": "main", "index": 0 }]] },
+    "Format Alert": { "main": [[{ "node": "Slack", "type": "main", "index": 0 }, { "node": "Twilio — notify operator", "type": "main", "index": 0 }]] },
+    "Slack":        { "main": [[{ "node": "Respond", "type": "main", "index": 0 }]] },
+    "Twilio — notify operator": { "main": [[{ "node": "Respond", "type": "main", "index": 0 }]] }
+  },
+  "settings": { "executionOrder": "v1" },
+  "tags": ["ai-receptionist"]
+}

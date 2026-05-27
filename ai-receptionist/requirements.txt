@@ -1,0 +1,53 @@
+# --- Core LiveKit Agents (1.x) ---
+livekit-agents>=1.0.0,<2.0.0
+livekit-plugins-deepgram>=1.0.0,<2.0.0
+livekit-plugins-elevenlabs>=1.0.0,<2.0.0
+livekit-plugins-cartesia>=1.0.0,<2.0.0
+livekit-plugins-google>=1.0.0,<2.0.0
+livekit-plugins-openai>=1.0.0,<2.0.0
+livekit-plugins-silero>=1.0.0,<2.0.0
+livekit-plugins-turn-detector>=1.0.0,<2.0.0
+livekit-plugins-noise-cancellation>=0.2.0,<1.0.0
+livekit-api>=0.8.0,<2.0.0
+
+# --- SDK clients (used outside livekit-plugins) ---
+deepgram-sdk>=3.7.0
+google-generativeai>=0.8.0
+openai>=1.50.0
+elevenlabs>=1.9.0
+cartesia>=1.3.0
+
+# --- HTTP / async ---
+httpx>=0.27.0
+aiohttp>=3.10.0
+
+# --- Storage / cache ---
+redis[hiredis]>=5.1.0
+upstash-redis>=1.2.0
+supabase>=2.8.0
+
+# --- Telemetry ---
+sentry-sdk>=2.15.0
+opentelemetry-api>=1.27.0
+opentelemetry-sdk>=1.27.0
+opentelemetry-exporter-otlp>=1.27.0
+
+# --- Config / utilities ---
+python-dotenv>=1.0.0
+pydantic>=2.9.0
+pydantic-settings>=2.5.0
+phonenumbers>=8.13.0
+
+# --- Twilio (direct fallback path for SMS / transfer) ---
+twilio>=9.3.0
+
+# --- Modal (deployment only; safe to install everywhere) ---
+modal>=0.64.0
+
+# --- Dev / test ---
+pytest>=8.3.0
+pytest-asyncio>=0.24.0
+pytest-mock>=3.14.0
+ruff>=0.6.0
+mypy>=1.11.0
+types-redis>=4.6.0

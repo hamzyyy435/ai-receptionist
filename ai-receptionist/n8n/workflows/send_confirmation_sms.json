@@ -1,0 +1,61 @@
+{
+  "name": "AI Receptionist — send_confirmation_sms",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "send_confirmation_sms",
+        "responseMode": "lastNode",
+        "options": {}
+      },
+      "id": "webhook-in",
+      "name": "Webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [240, 320],
+      "webhookId": "send_confirmation_sms"
+    },
+    {
+      "parameters": {
+        "functionCode": "const b = $json.body || $json;\nconst dt = b.appointment_datetime || '(time not specified)';\nconst biz = b.business_name || 'our office';\nconst ref = b.confirmation_ref || '';\nconst message = `Your appointment at ${biz} is confirmed for ${dt}.${ref ? ' Ref: ' + ref + '.' : ''} Reply CANCEL to cancel.`;\nreturn [{ json: { ...b, message } }];"
+      },
+      "id": "format",
+      "name": "Format Message",
+      "type": "n8n-nodes-base.function",
+      "typeVersion": 1,
+      "position": [460, 320]
+    },
+    {
+      "parameters": {
+        "operation": "send",
+        "from": "={{$env.TWILIO_FROM_NUMBER}}",
+        "to": "={{$json.phone_number}}",
+        "message": "={{$json.message}}",
+        "options": {}
+      },
+      "id": "twilio",
+      "name": "Twilio SMS",
+      "type": "n8n-nodes-base.twilio",
+      "typeVersion": 1,
+      "position": [680, 320],
+      "credentials": { "twilioApi": { "id": "REPLACE_ME", "name": "Twilio account" } }
+    },
+    {
+      "parameters": {
+        "functionCode": "const sid = ($json.sid) || ($json.body && $json.body.sid) || null;\nreturn [{ json: { sent: !!sid, message_sid: sid } }];"
+      },
+      "id": "respond",
+      "name": "Respond",
+      "type": "n8n-nodes-base.function",
+      "typeVersion": 1,
+      "position": [900, 320]
+    }
+  ],
+  "connections": {
+    "Webhook":        { "main": [[{ "node": "Format Message", "type": "main", "index": 0 }]] },
+    "Format Message": { "main": [[{ "node": "Twilio SMS", "type": "main", "index": 0 }]] },
+    "Twilio SMS":     { "main": [[{ "node": "Respond", "type": "main", "index": 0 }]] }
+  },
+  "settings": { "executionOrder": "v1" },
+  "tags": ["ai-receptionist"]
+}

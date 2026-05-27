@@ -1,0 +1,130 @@
+{
+  "name": "AI Receptionist — book_appointment",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "book_appointment",
+        "responseMode": "lastNode",
+        "options": {}
+      },
+      "id": "webhook-in",
+      "name": "Webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [240, 320],
+      "webhookId": "book_appointment"
+    },
+    {
+      "parameters": {
+        "functionCode": "// Idempotency key = phone + date + time + service. Same key = same booking.\nconst b = $json.body || $json;\nconst id = `${b.caller_phone}|${b.date}|${b.time}|${b.service_type||'general'}`;\nreturn [{ json: { ...b, idempotency_key: id } }];"
+      },
+      "id": "idem",
+      "name": "Idempotency Key",
+      "type": "n8n-nodes-base.function",
+      "typeVersion": 1,
+      "position": [460, 320]
+    },
+    {
+      "parameters": {
+        "operation": "getAll",
+        "tableId": "appointments",
+        "filterType": "manual",
+        "filters": {
+          "conditions": [
+            { "keyName": "confirmation_ref", "condition": "eq", "keyValue": "={{$json.idempotency_key}}" }
+          ]
+        }
+      },
+      "id": "supabase-check",
+      "name": "Supabase — check duplicate",
+      "type": "n8n-nodes-base.supabase",
+      "typeVersion": 1,
+      "position": [680, 320],
+      "credentials": { "supabaseApi": { "id": "REPLACE_ME", "name": "Supabase service role" } }
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "number": [{ "value1": "={{$json.length}}", "operation": "larger", "value2": 0 }]
+        }
+      },
+      "id": "if-exists",
+      "name": "Exists?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 1,
+      "position": [900, 320]
+    },
+    {
+      "parameters": {
+        "calendar": "={{$env.GOOGLE_CALENDAR_ID}}",
+        "operation": "create",
+        "start": "={{$node['Idempotency Key'].json.date}}T{{$node['Idempotency Key'].json.time}}:00",
+        "end":   "={{$node['Idempotency Key'].json.date}}T{{$node['Idempotency Key'].json.time}}:00",
+        "additionalFields": {
+          "summary": "={{$node['Idempotency Key'].json.service_type}} — {{$node['Idempotency Key'].json.caller_name}}",
+          "description": "Booked via AI Receptionist. Phone: {{$node['Idempotency Key'].json.caller_phone}}. Notes: {{$node['Idempotency Key'].json.notes}}"
+        }
+      },
+      "id": "gcal-create",
+      "name": "Google Calendar — create",
+      "type": "n8n-nodes-base.googleCalendar",
+      "typeVersion": 1,
+      "position": [1120, 240],
+      "credentials": { "googleCalendarOAuth2Api": { "id": "REPLACE_ME", "name": "Google Calendar account" } }
+    },
+    {
+      "parameters": {
+        "resource": "contact",
+        "operation": "upsert",
+        "additionalFields": {
+          "email": "={{$node['Idempotency Key'].json.caller_email}}",
+          "phone": "={{$node['Idempotency Key'].json.caller_phone}}",
+          "firstName": "={{$node['Idempotency Key'].json.caller_name}}"
+        }
+      },
+      "id": "hubspot",
+      "name": "HubSpot — upsert contact",
+      "type": "n8n-nodes-base.hubspot",
+      "typeVersion": 2,
+      "position": [1120, 400],
+      "credentials": { "hubspotOAuth2Api": { "id": "REPLACE_ME", "name": "HubSpot account" } }
+    },
+    {
+      "parameters": {
+        "functionCode": "const idem   = $node['Idempotency Key'].json;\nconst event  = $node['Google Calendar — create'].json || {};\nconst dt     = new Date(`${idem.date}T${idem.time}:00`);\nconst formatted = dt.toLocaleString('en-US', { dateStyle: 'full', timeStyle: 'short' });\nreturn [{ json: {\n  success: true,\n  event_id: event.id || null,\n  confirmation_ref: idem.idempotency_key,\n  datetime_formatted: formatted\n}}];"
+      },
+      "id": "respond-new",
+      "name": "Respond (new booking)",
+      "type": "n8n-nodes-base.function",
+      "typeVersion": 1,
+      "position": [1340, 320]
+    },
+    {
+      "parameters": {
+        "functionCode": "const row = $json[0];\nreturn [{ json: {\n  success: true,\n  event_id: row.google_event_id,\n  confirmation_ref: row.confirmation_ref,\n  datetime_formatted: new Date(row.appointment_datetime).toLocaleString('en-US', { dateStyle:'full', timeStyle:'short' })\n}}];"
+      },
+      "id": "respond-existing",
+      "name": "Respond (existing)",
+      "type": "n8n-nodes-base.function",
+      "typeVersion": 1,
+      "position": [900, 480]
+    }
+  ],
+  "connections": {
+    "Webhook":              { "main": [[{ "node": "Idempotency Key",         "type": "main", "index": 0 }]] },
+    "Idempotency Key":      { "main": [[{ "node": "Supabase — check duplicate","type":"main","index":0 }]] },
+    "Supabase — check duplicate": { "main": [[{ "node": "Exists?", "type": "main", "index": 0 }]] },
+    "Exists?": {
+      "main": [
+        [{ "node": "Respond (existing)",       "type": "main", "index": 0 }],
+        [{ "node": "Google Calendar — create", "type": "main", "index": 0 },
+         { "node": "HubSpot — upsert contact", "type": "main", "index": 0 }]
+      ]
+    },
+    "Google Calendar — create":   { "main": [[{ "node": "Respond (new booking)", "type": "main", "index": 0 }]] },
+    "HubSpot — upsert contact":   { "main": [[{ "node": "Respond (new booking)", "type": "main", "index": 0 }]] }
+  },
+  "settings": { "executionOrder": "v1" },
+  "tags": ["ai-receptionist"]
+}
